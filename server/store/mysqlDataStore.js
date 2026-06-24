@@ -91,7 +91,63 @@ export class MysqlDataStore extends DataStore {
     const conn = await this.pool.getConnection();
     conn.release();
 
+    await this._ensureSchema();
     await this.seedAdminIfEmpty();
+  }
+
+  // Tạo bảng nếu chưa có (idempotent). Cho phép người clone repo chỉ cần tạo
+  // database trống rồi `npm run dev` là chạy ngay, không cần chạy DDL tay.
+  // Lưu ý: database `tracuu` vẫn phải tạo thủ công vì pool kết nối thẳng vào nó.
+  async _ensureSchema() {
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS categories (
+        id VARCHAR(36) PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        owner_id VARCHAR(36) DEFAULT NULL,
+        owner_name VARCHAR(255) DEFAULT NULL,
+        hidden TINYINT(1) NOT NULL DEFAULT 0,
+        created_at VARCHAR(30) NOT NULL
+      ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+    `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS students (
+        category_id VARCHAR(36) NOT NULL,
+        mssv VARCHAR(50) NOT NULL,
+        ho_ten VARCHAR(255) NOT NULL DEFAULT '',
+        lop VARCHAR(100) NOT NULL DEFAULT '',
+        nganh VARCHAR(255) NOT NULL DEFAULT '',
+        khoa VARCHAR(255) NOT NULL DEFAULT '',
+        email VARCHAR(200) NOT NULL DEFAULT '',
+        sdt VARCHAR(50) NOT NULL DEFAULT '',
+        trang_thai VARCHAR(120) NOT NULL DEFAULT '',
+        ghi_chu VARCHAR(500) NOT NULL DEFAULT '',
+        search_text TEXT NOT NULL,
+        extra JSON DEFAULT NULL,
+        updated_at VARCHAR(30) NOT NULL,
+        PRIMARY KEY (category_id, mssv),
+        FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+      ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+    `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id VARCHAR(36) PRIMARY KEY,
+        username VARCHAR(100) NOT NULL UNIQUE,
+        password_hash VARCHAR(200) NOT NULL,
+        role VARCHAR(20) NOT NULL DEFAULT 'staff',
+        created_at VARCHAR(30) NOT NULL
+      ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+    `);
+    await this.pool.query(`
+      CREATE TABLE IF NOT EXISTS audit_log (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ts VARCHAR(30) NOT NULL,
+        actor VARCHAR(100) DEFAULT NULL,
+        action VARCHAR(100) NOT NULL,
+        target VARCHAR(255) DEFAULT NULL,
+        detail JSON DEFAULT NULL,
+        INDEX idx_ts (ts)
+      ) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
+    `);
   }
 
   getGeneration() {
